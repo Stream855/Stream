@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Player</title>
+  <link href="https://cdn.jsdelivr.net/npm/video.js@8/dist/video-js.min.css" rel="stylesheet">
+  <style>
+    html, body { height:100%; margin:0; background:#000; }
+    /* 让播放器占满视口高度 */
+    .video-js { width:100% !important; height:100vh !important; }
+    /* 这里就是 vjs-control-bar，可以按需自定义样式 */
+    .vjs-control-bar { font-size:10px; }
+  </style>
+</head>
+<body>
+
+  <video id="player"
+         class="video-js vjs-default-skin vjs-big-play-centered"
+         controls playsinline preload="auto"></video>
+
+  <script src="https://cdn.jsdelivr.net/npm/video.js@8/dist/video.min.js"></script>
+  <!-- 可选：清晰度菜单（基于 VHS） -->
+  <script src="https://cdn.jsdelivr.net/npm/videojs-contrib-quality-levels@4/dist/videojs-contrib-quality-levels.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@silvermine/videojs-quality-selector@1.2.7/dist/js/silvermine-videojs-quality-selector.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@silvermine/videojs-quality-selector@1.2.7/dist/css/quality-selector.css">
+
+  <script>
+    // 读取 ?url=
+    function q(name){
+      const m = new RegExp('(?:^|&)'+name+'=([^&]*)').exec(location.search.slice(1));
+      return m ? decodeURIComponent(m[1]) : '';
+    }
+    const src = (q('url') || '').trim() || '';
+
+    // 初始化 Video.js，vjs-control-bar 会自动渲染
+    const player = videojs('player', {
+      autoplay: true,
+      muted: true,
+      controlBar: {
+        pictureInPictureToggle: false,      // 关闭画中画按钮
+        volumePanel: { inline: true },
+      },
+      fluid: false,                         // 我们用 CSS 控尺寸
+      html5: {
+        vhs: { overrideNative: true, enableLowInitialPlaylist: true }, // 强制用 VHS 播 HLS
+      },
+      sources: [{ src, type: 'application/x-mpegURL' }],
+    });
+
+    // （可选）清晰度选择菜单
+    player.ready(function () {
+      if (player.qualityLevels && player.controlBar) {
+        player.controlBar.addChild('QualitySelector');
+      }
+    });
+
+    // —— 自定义控件按钮，加到 vjs-control-bar —— //
+    const Button = videojs.getComponent('Button');
+
+    class Backward10 extends Button {
+      constructor(p,o){ super(p,o); this.controlText('后退 10 秒'); }
+      handleClick(){ const p=this.player(); p.currentTime(Math.max(p.currentTime()-10,0)); }
+      buildCSSClass(){ return 'vjs-control vjs-button ' + super.buildCSSClass(); }
+      createEl(){ const el=super.createEl(); el.innerHTML='<span class="vjs-icon-placeholder">⏪10s</span>'; return el; }
+    }
+    videojs.registerComponent('Backward10', Backward10);
+
+    class Forward10 extends Button {
+      constructor(p,o){ super(p,o); this.controlText('前进 10 秒'); }
+      handleClick(){ const p=this.player(); p.currentTime(p.currentTime()+10); }
+      buildCSSClass(){ return 'vjs-control vjs-button ' + super.buildCSSClass(); }
+      createEl(){ const el=super.createEl(); el.innerHTML='<span class="vjs-icon-placeholder">10s⏩</span>'; return el; }
+    }
+    videojs.registerComponent('Forward10', Forward10);
+
+    class Mirror extends Button {
+      constructor(p,o){ super(p,o); this.controlText('镜像'); }
+      handleClick(){ const v=this.player().el().querySelector('video'); v.style.transform = (v.style.transform==='scaleX(-1)')?'':'scaleX(-1)'; }
+      buildCSSClass(){ return 'vjs-control vjs-button ' + super.buildCSSClass(); }
+      createEl(){ const el=super.createEl(); el.innerHTML='<span class="vjs-icon-placeholder">镜</span>'; return el; }
+    }
+    videojs.registerComponent('Mirror', Mirror);
+
+    player.ready(function(){
+      const bar = player.getChild('controlBar');
+      // 在播放按钮后插入后退/前进
+      const idxPlay = bar.children().indexOf(bar.getChild('playToggle'));
+      bar.addChild('Backward10', {}, idxPlay + 1);
+      bar.addChild('Forward10', {}, idxPlay + 2);
+      // 在控制条末尾加“镜像”
+      bar.addChild('Mirror', {}, bar.children().length - 1);
+    });
+
+    // 自动播放兜底
+    player.ready(() => {
+      const tryPlay = () => player.play().catch(()=>{ player.muted(true); player.play().catch(()=>{}); });
+      tryPlay();
+    });
+
+    // 错误可在控制台查看
+    player.on('error', () => console.warn('VJS error:', player.error()));
+  </script>
+</body>
+</html>
